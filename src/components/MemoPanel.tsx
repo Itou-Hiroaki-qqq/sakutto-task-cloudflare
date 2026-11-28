@@ -42,6 +42,7 @@ export default function MemoPanel({ open, onClose, selectedDate, onMoved, ref }:
 
     const newRef = useRef<HTMLTextAreaElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
     const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useImperativeHandle(ref, () => ({
@@ -87,6 +88,13 @@ export default function MemoPanel({ open, onClose, selectedDate, onMoved, ref }:
     useEffect(() => {
         if (open) scrollToBottom();
     }, [open, loaded, memos.length, scrollToBottom]);
+
+    // 閉じたら入力欄のフォーカスを外す（スマホの文字入力パネル＝キーボードも一緒に閉じる）
+    useEffect(() => {
+        if (open) return;
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && panelRef.current?.contains(active)) active.blur();
+    }, [open]);
 
     // Escで閉じる
     useEffect(() => {
@@ -201,6 +209,7 @@ export default function MemoPanel({ open, onClose, selectedDate, onMoved, ref }:
         <>
             <div
                 {...swipe}
+                ref={panelRef}
                 aria-hidden={!open}
                 className={`fixed inset-0 z-[55] flex flex-col bg-base-200 touch-pan-y transition-transform duration-300 ease-out ${
                     open ? 'translate-x-0' : 'translate-x-full'
