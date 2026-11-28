@@ -5,7 +5,5 @@ interface CloudflareEnv {
     KV: KVNamespace;
     JWT_SECRET: string;
     CRON_SECRET: string;
-    RESEND_API_KEY: string;
-    RESEND_FROM_EMAIL: string;
     GEMINI_API_KEY: string;
 }

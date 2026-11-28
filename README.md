@@ -8,7 +8,7 @@ Next.js + Cloudflare D1 + 自前JWT認証によるタスク管理PWAアプリ。
 - **デプロイ**: Cloudflare Workers (@opennextjs/cloudflare)
 - **DB**: Cloudflare D1 (SQLite)
 - **認証**: 自前JWT (PBKDF2 + HMAC-SHA256 / Web Crypto API)
-- **メール通知**: Resend
+- **メール通知**: Cloudflare Email Routing の `send_email`（毎分の Cron Trigger → `custom-worker.ts`）
 - **AI機能**: Gemini API（行事予定表の画像解析）
 - **スタイル**: Tailwind CSS v4 + DaisyUI v5
 - **Cron**: Cloudflare Cron Triggers（1分毎）
@@ -36,8 +36,6 @@ npm install
 `wrangler.toml` の `[vars]` セクションまたは Cloudflare Secrets に以下を設定:
 
 - `JWT_SECRET`: JWT署名用シークレット
-- `RESEND_API_KEY`: Resend APIキー
-- `RESEND_FROM_EMAIL`: 送信元メールアドレス
 - `GEMINI_API_KEY`: Gemini APIキー
 - `CRON_SECRET`: Cronエンドポイント認証用
 

@@ -14,3 +14,7 @@ database_id = "75b7aa40-1655-46ae-bb20-52b67e1b4679"  # wrangler d1 create sakut
 # 毎分、通知メールを送る（custom-worker.ts の scheduled() が /api/cron/notifications を呼ぶ）
 [triggers]
 crons = ["*/1 * * * *"]
+
+# 通知メールの送信（Cloudflare Email Routing の send_email。宛先は Email Routing で確認済みのアドレスのみ）
+[[send_email]]
+name = "SEB"
