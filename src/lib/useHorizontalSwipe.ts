@@ -9,6 +9,8 @@ interface Options {
     threshold?: number;
     /** マウス操作のとき、この要素から始まったドラッグはスワイプとして扱わない（文字選択と競合するため） */
     ignoreMouseSelector?: string;
+    /** 指を離したときに true を返したらスワイプとして扱わない（ToDoの並び替え中など） */
+    shouldIgnore?: () => boolean;
 }
 
 /**
@@ -21,9 +23,10 @@ export function useHorizontalSwipe({
     onSwipeLeft,
     threshold = 70,
     ignoreMouseSelector,
+    shouldIgnore,
 }: Options) {
-    const handlersRef = useRef({ onSwipeRight, onSwipeLeft });
-    handlersRef.current = { onSwipeRight, onSwipeLeft };
+    const handlersRef = useRef({ onSwipeRight, onSwipeLeft, shouldIgnore });
+    handlersRef.current = { onSwipeRight, onSwipeLeft, shouldIgnore };
 
     const onPointerDown = useCallback((e: React.PointerEvent) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -45,6 +48,7 @@ export function useHorizontalSwipe({
         const onUp = (ev: PointerEvent) => {
             if (ev.pointerId !== pointerId) return;
             cleanup();
+            if (handlersRef.current.shouldIgnore?.()) return;
             const dx = ev.clientX - startX;
             const dy = ev.clientY - startY;
             if (Math.abs(dx) < threshold || Math.abs(dx) < Math.abs(dy) * 1.5) return;

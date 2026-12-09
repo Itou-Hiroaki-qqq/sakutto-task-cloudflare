@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     due_date TEXT NOT NULL,
     notification_time TEXT,
     notification_enabled INTEGER DEFAULT 0,
+    sort_order INTEGER,  -- 手動の並び順（NULL=未設定。日付共通）
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
 );

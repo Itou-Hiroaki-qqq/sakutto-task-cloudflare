@@ -29,7 +29,7 @@ export async function getTasksForDate(
     const { results: tasks } = await db
         .prepare(`
             SELECT
-                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at,
+                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at, t.sort_order,
                 tr.type as recurrence_type, tr.custom_days, tr.custom_unit,
                 tr.weekdays as recurrence_weekdays
             FROM tasks t
@@ -93,7 +93,7 @@ export async function getTasksForDate(
                     notification_time: task.notification_time || undefined,
                     completed: completion?.completed || false,
                     is_recurring: false,
-                    created_at: new Date(task.created_at),
+                    created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
                 });
             }
         } else {
@@ -114,7 +114,7 @@ export async function getTasksForDate(
                     notification_time: task.notification_time || undefined,
                     completed: completion?.completed || false,
                     is_recurring: true,
-                    created_at: new Date(task.created_at),
+                    created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
                 });
             }
         }
@@ -158,7 +158,7 @@ export async function getTasksBasicForDate(
     const { results: tasks } = await db
         .prepare(`
             SELECT
-                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at,
+                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at, t.sort_order,
                 tr.type as recurrence_type, tr.custom_days, tr.custom_unit,
                 tr.weekdays as recurrence_weekdays
             FROM tasks t
@@ -189,7 +189,7 @@ export async function getTasksBasicForDate(
                     notification_time: task.notification_time || undefined,
                     completed: false,
                     is_recurring: false,
-                    created_at: new Date(task.created_at),
+                    created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
                 });
             }
         } else {
@@ -207,7 +207,7 @@ export async function getTasksBasicForDate(
                     notification_time: task.notification_time || undefined,
                     completed: false,
                     is_recurring: true,
-                    created_at: new Date(task.created_at),
+                    created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
                 });
             }
         }
@@ -253,7 +253,7 @@ export async function getTasksForDateUnified(
     const { results: tasks } = await db
         .prepare(`
             SELECT
-                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at,
+                t.id, t.user_id, t.title, t.due_date, t.notification_time, t.created_at, t.sort_order,
                 tr.type as recurrence_type, tr.custom_days, tr.custom_unit,
                 tr.weekdays as recurrence_weekdays
             FROM tasks t
@@ -354,7 +354,7 @@ export async function getTasksForDateUnified(
             notification_time: task.notification_time || undefined,
             completed: completion?.completed || false,
             is_recurring: isRecurring,
-            created_at: new Date(task.created_at),
+            created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
         });
     }
     const sortedTarget = sortDisplayTasks(displayTasks);
@@ -383,11 +383,13 @@ export async function getTasksForDateUnified(
                 is_recurring: !!task.recurrence_type,
                 is_carryover: true,
                 original_date: originalDate,
-                created_at: new Date(task.created_at),
+                created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
             });
         }
         const sortedCarryover = carryoverTasks
-            .sort((a, b) => a.original_date!.getTime() - b.original_date!.getTime())
+            .sort((a, b) =>
+                compareManualOrder(a, b) ??
+                a.original_date!.getTime() - b.original_date!.getTime())
             .slice(0, 50);
         return [...sortedTarget, ...sortedCarryover];
     }
@@ -414,7 +416,7 @@ export async function getTasksForDateUnified(
                 is_recurring: !!task.recurrence_type,
                 is_carryover: true,
                 original_date: originalDate,
-                created_at: new Date(task.created_at),
+                created_at: new Date(task.created_at), sort_order: task.sort_order ?? null,
             });
         }
         return [...sortedTarget, ...pastCarryoverTasks];
@@ -720,9 +722,49 @@ async function getPastCarryoverCompletedForDate(
     }));
 }
 
+// 手動の並び順（sort_order）で比べる。並べ替え済みのタスクが先、未設定(NULL)は後ろ。
+// どちらも未設定、または同じ値なら null を返し、従来の自動の順番に任せる。
+export function compareManualOrder(
+    a: { sort_order?: number | null },
+    b: { sort_order?: number | null }
+): number | null {
+    const aHas = a.sort_order !== null && a.sort_order !== undefined;
+    const bHas = b.sort_order !== null && b.sort_order !== undefined;
+    if (aHas && bHas) return a.sort_order! !== b.sort_order! ? a.sort_order! - b.sort_order! : null;
+    if (aHas) return -1;
+    if (bHas) return 1;
+    return null;
+}
+
+// 並べ替えの保存で使う番号を決める（純粋関数）。
+// orderedIds: 新しい並び順のタスクID / current: 各タスクの今の sort_order / maxOrder: そのユーザーの最大値
+// 今持っている番号を小さい順に並べて、新しい並び順に割り当て直す（他の日にしか出ないタスクとの前後関係を崩さない）。
+// 未設定(NULL)のタスクには、最大値より大きい新しい番号を先に配る。
+export function assignSortOrders(
+    orderedIds: string[],
+    current: Map<string, number | null>,
+    maxOrder: number
+): Map<string, number> {
+    let next = maxOrder;
+    const keys: number[] = orderedIds.map((id) => {
+        const v = current.get(id);
+        return v === null || v === undefined ? ++next : v;
+    });
+    keys.sort((x, y) => x - y);
+    // 万一、同じ番号が重なっていたら、ずらして重複をなくす
+    for (let i = 1; i < keys.length; i++) {
+        if (keys[i] <= keys[i - 1]) keys[i] = keys[i - 1] + 1;
+    }
+    const result = new Map<string, number>();
+    orderedIds.forEach((id, i) => result.set(id, keys[i]));
+    return result;
+}
+
 // ソート関数
 function sortDisplayTasks(tasks: DisplayTask[]): DisplayTask[] {
     return tasks.sort((a, b) => {
+        const manual = compareManualOrder(a, b);
+        if (manual !== null) return manual;
         const aHasTime = hasTimeInTitle(a.title);
         const bHasTime = hasTimeInTitle(b.title);
         if (aHasTime && !bHasTime) return -1;

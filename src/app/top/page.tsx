@@ -55,6 +55,8 @@ function TopPageContent() {
     const [memoOpen, setMemoOpen] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
     const memoPanelRef = useRef<MemoPanelHandle>(null);
+    // ToDoの並び替え操作中は true（その間はメモを開くスワイプを無効にする）
+    const dragGestureRef = useRef(false);
 
     // タスクゾーンを右から左へスワイプ → なんでもメモを開き、すぐ入力できる状態にする
     const taskZoneSwipe = useHorizontalSwipe({
@@ -62,6 +64,7 @@ function TopPageContent() {
             setMemoOpen(true);
             memoPanelRef.current?.focusNew();
         },
+        shouldIgnore: () => dragGestureRef.current,
     });
 
     const selectedDateRef = useRef<Date>(selectedDate);
@@ -263,6 +266,49 @@ function TopPageContent() {
         }
     };
 
+    // ToDoの並び替え（同じグループ内の表示IDが新しい順番で届く）
+    const handleReorder = async (orderedIds: string[]) => {
+        if (!userId) return;
+
+        const dateStr = format(selectedDate, 'yyyy-MM-dd');
+        const previousTasks = tasks;
+        const byId = new Map(tasks.map((t) => [t.id, t]));
+        const idSet = new Set(orderedIds);
+        // グループのタスクがいた位置に、新しい順番で入れ直す（画面にすぐ反映）
+        let k = 0;
+        const reordered = tasks.map((t) => (idSet.has(t.id) ? byId.get(orderedIds[k++])! : t));
+        setTasks(reordered);
+
+        // 並び順は全日共通なので、他の日のキャッシュも古くなる
+        clearAllTasksCache();
+        if (isWithinCurrentMonthRange(selectedDate)) {
+            updateTasksCache(
+                userId,
+                { [dateStr]: reordered },
+                format(subMonths(selectedDate, 1), 'yyyy-MM-dd'),
+                format(addMonths(selectedDate, 2), 'yyyy-MM-dd')
+            );
+        }
+
+        // 引継ぎタスクは同じタスクが複数回出ることがあるので、重複を除いて送る
+        const taskIds = [...new Set(orderedIds.map((id) => byId.get(id)!.task_id))];
+
+        try {
+            const res = await fetch('/api/tasks/reorder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ taskIds }),
+            });
+            if (!res.ok) throw new Error('並び順の保存に失敗しました');
+        } catch (e) {
+            setTasks(previousTasks);
+            clearAllTasksCache();
+            const msg = e instanceof Error ? e.message : '並び順の保存に失敗しました';
+            setErrorToast(msg);
+            setTimeout(() => setErrorToast(null), 4000);
+        }
+    };
+
     if (!userId) {
         return (
             <Layout>
@@ -316,6 +362,8 @@ function TopPageContent() {
                                 tasks={tasks}
                                 onToggleCompletion={handleToggleCompletion}
                                 memorials={memorials}
+                                onReorder={handleReorder}
+                                dragGestureRef={dragGestureRef}
                             />
                         )}
                     </div>
